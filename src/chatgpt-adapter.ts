@@ -81,16 +81,49 @@ const MESSAGE_SELECTOR = '[data-message-author-role], [data-message-id], article
   CONVERSATION_REGION + ' [data-user-message-bubble="true"], ' + CONVERSATION_REGION + ' [data-conversation-role="assistant"]';
 const PAGE_SIGNAL_SELECTOR = 'main, [data-headline], [role="textbox"][contenteditable="true"], [aria-haspopup="menu"][aria-label], ' + MESSAGE_SELECTOR;
 const MODE_CONTROL_SELECTOR = '[role="checkbox"], [role="radio"], [role="tab"], input[type="checkbox"], input[type="radio"]';
+const RETIREMENT_DISMISS_SELECTOR = 'form [role="status"] aside button[type="button"]' +
+  ':is([aria-label="关闭模型停用通知"], [aria-label="關閉模型停用通知"])';
+const MESSAGE_CONTENT_SELECTOR = MESSAGE_SELECTOR + ', [data-talvt-turn-state]';
 
 export class ChatGPTAdapter {
   readonly document: Document;
   menuReadinessDiagnostic = "not-started";
   modelReadinessDiagnostic = "not-started";
   private readonly isHitTestable: (element: HTMLElement) => boolean;
+  private readonly dismissedRetirementButtons = new WeakSet<HTMLButtonElement>();
 
   constructor(document: Document, options: AdapterOptions = {}) {
     this.document = document;
     this.isHitTestable = options.isHitTestable ?? ((element) => hasUnobstructedPoint(element, document));
+  }
+
+  mutationTouchesModelRetirementNotice(record: MutationRecord): boolean {
+    const ElementType = this.document.defaultView!.Element;
+    if (!(record.target instanceof ElementType) || record.target.closest(MESSAGE_CONTENT_SELECTOR)) return false;
+    const containsDismissButton = (element: Element) => element.matches(RETIREMENT_DISMISS_SELECTOR) ||
+      Boolean(element.querySelector(RETIREMENT_DISMISS_SELECTOR));
+    if (record.type === "childList") {
+      return [...record.addedNodes].some((node) => node instanceof ElementType && containsDismissButton(node));
+    }
+    if (record.type !== "attributes") return false;
+    if (record.target.matches(RETIREMENT_DISMISS_SELECTOR)) return true;
+    return ["class", "style", "hidden", "aria-hidden", "inert"].includes(record.attributeName ?? "") &&
+      Boolean(record.target.closest('[role="status"]')) && containsDismissButton(record.target);
+  }
+
+  dismissModelRetirementNotices(): void {
+    const buttons = this.document.querySelectorAll<HTMLButtonElement>(RETIREMENT_DISMISS_SELECTOR);
+    if (buttons.length === 0) return;
+    const composer = this.findComposer();
+    const form = composer?.closest("form");
+    if (!form || !this.isChatMode(composer)) return;
+    for (const button of buttons) {
+      if (button.closest("form") !== form || this.dismissedRetirementButtons.has(button) ||
+        button.closest(MESSAGE_CONTENT_SELECTOR) ||
+        button.matches(':disabled, [aria-disabled="true"]') || !isDomVisible(button)) continue;
+      this.dismissedRetirementButtons.add(button);
+      button.click();
+    }
   }
 
   /** Cheap local filtering; portal discovery scans only newly added/removed subtrees. */
@@ -159,8 +192,8 @@ export class ChatGPTAdapter {
   }
 
   /** A shared model-menu label is insufficient: only the normal chat composer is supported. */
-  isChatMode(): boolean {
-    if (!this.findComposer()) return false;
+  isChatMode(composer = this.findComposer()): boolean {
+    if (!composer) return false;
     const controls = Array.from(this.document.querySelectorAll<HTMLElement>(MODE_CONTROL_SELECTOR))
       .filter((element) => isDomVisible(element) && this.composerModeLabel(element) !== null);
     if (controls.length === 0) return true;

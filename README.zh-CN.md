@@ -5,7 +5,7 @@
   <h1>GPT模型锁定器</h1>
   <p><strong>锁定你最喜欢的模型，以免每次打开GPT时手动调整</strong></p>
   <p>
-    <a href="#development"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.2-8952EE?style=flat-square" alt="版本 v0.1.2"></a>
+    <a href="#development"><img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v0.1.3-8952EE?style=flat-square" alt="版本 v0.1.3"></a>
     <a href="#compatibility"><img src="https://img.shields.io/badge/%E6%B5%8F%E8%A7%88%E5%99%A8-Chrome%20%26%20Edge-3A83F7?style=flat-square" alt="支持 Chrome 和 Edge"></a>
     <a href="#privacy"><img src="https://img.shields.io/badge/%E6%95%B0%E6%8D%AE-%E6%9C%AC%E5%9C%B0%E4%BF%9D%E5%AD%98-238636?style=flat-square" alt="数据本地保存"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-64748B?style=flat-square" alt="MIT 许可证"></a>
@@ -13,7 +13,6 @@
   <p>
     <a href="#installation"><img src="https://img.shields.io/badge/%E5%BC%80%E5%A7%8B%E5%AE%89%E8%A3%85-8952EE?style=for-the-badge" alt="开始安装"></a>
     <a href="#usage"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%96%B9%E6%B3%95-3A83F7?style=for-the-badge" alt="使用方法"></a>
-    <a href="README.md"><img src="https://img.shields.io/badge/English-3A83F7?style=for-the-badge" alt="English"></a>
   </p>
   <p>
     <a href="#features">主要功能</a> ·
@@ -60,22 +59,9 @@
 ## 📦 安装
 
 1. **获取文件**：到本仓库的 **Releases** 下载扩展安装包 ZIP，**无需手动解压**。
-2. **打开扩展管理页**：点击浏览器右上角的三点菜单，依次选择“扩展程序”→“管理扩展程序”（Edge 为“扩展”→“管理扩展”）；或在地址栏输入 Chrome 的 `chrome://extensions/`，或 Edge 的 `edge://extensions/`。
+2. **打开扩展管理页**：在地址栏输入 Chrome 的 `chrome://extensions/`，或 Edge 的 `edge://extensions/`。
 3. **安装扩展**：开启“开发者模式”，将下载的**扩展安装包 ZIP 直接拖入扩展管理页**，等待安装完成。
 4. **打开 ChatGPT**：访问或刷新 [chatgpt.com](https://chatgpt.com/)，登录后进入聊天模式。页面就绪后，左上角出现 **GPT 悬浮入口**，即可开始设置。
-
-<details>
-<summary><b>ZIP 安装失败？尝试解压安装</b></summary>
-
-如果直接拖入 ZIP 无法安装，可以按以下步骤加载已解压的扩展：
-
-1. 将下载的扩展安装包 ZIP 解压到一个固定文件夹。
-2. 打开扩展管理页并开启 **开发者模式**。点击 **加载已解压的扩展程序**（或 **加载解压缩**）。
-3. 选择解压后**直接包含 `manifest.json` 的文件夹**，而不是单独选择该文件，确认加载。
-
-**安装后请保留该文件夹，不要移动或删除**，浏览器需要从该位置读取扩展文件。
-
-</details>
 
 <a id="usage"></a>
 
@@ -113,7 +99,9 @@
 <details>
 <summary><b>更新本地安装的扩展</b></summary>
 
-请参照[安装方法](#installation)安装新版本。如果安装后在扩展管理页中出现两个本扩展，请核对版本并移除旧版本，仅保留新安装的版本。
+将新版文件放回原加载目录（源码版则重新构建），到浏览器扩展管理页点击 **重新加载**，再刷新已打开的 ChatGPT 标签页。
+
+只点击网页里的“新聊天”不会载入新版扩展脚本。
 
 </details>
 

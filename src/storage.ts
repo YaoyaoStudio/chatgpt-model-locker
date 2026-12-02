@@ -18,6 +18,7 @@ const PREFERENCES_KEY = "preferences";
 const CAPABILITIES_KEY = "chatCapabilities";
 const PAGE_THEME_KEY = "pageTheme";
 const LANGUAGE_SETTINGS_KEY = "languageSettings";
+const PROMOTIONAL_POPUPS_KEY = "promotionalPopups";
 const PREFERENCE_ORIGIN_KEY = "_writeOrigin";
 const preferenceWriterId = crypto.randomUUID();
 
@@ -26,6 +27,7 @@ export interface LoadedStorage {
   capabilities: StoredValue<CapabilitiesCache>;
   pageTheme: StoredValue<PageTheme | null>;
   languageSettings: StoredValue<LanguageSettings>;
+  blockPromotionalPopups: boolean;
 }
 
 export interface StorageChanges {
@@ -33,15 +35,19 @@ export interface StorageChanges {
   capabilities?: StoredValue<CapabilitiesCache>;
   pageTheme?: StoredValue<PageTheme | null>;
   languageSettings?: StoredValue<LanguageSettings>;
+  blockPromotionalPopups?: boolean;
 }
 
 let capabilityWriteQueue: Promise<void> = Promise.resolve();
 let preferenceWriteQueue: Promise<void> = Promise.resolve();
 let themeWriteQueue: Promise<void> = Promise.resolve();
 let languageSettingsWriteQueue: Promise<void> = Promise.resolve();
+let promotionalPopupsWriteQueue: Promise<void> = Promise.resolve();
 
 export async function loadStorage(): Promise<LoadedStorage> {
-  const stored = await chrome.storage.local.get([PREFERENCES_KEY, CAPABILITIES_KEY, PAGE_THEME_KEY, LANGUAGE_SETTINGS_KEY]);
+  const stored = await chrome.storage.local.get([
+    PREFERENCES_KEY, CAPABILITIES_KEY, PAGE_THEME_KEY, LANGUAGE_SETTINGS_KEY, PROMOTIONAL_POPUPS_KEY
+  ]);
   const capabilities = readCapabilities(stored[CAPABILITIES_KEY]);
   if (capabilities.kind === "valid" && !hasPartialCompleteness(stored[CAPABILITIES_KEY])) {
     const migration = capabilityWriteQueue.then(async () => {
@@ -58,8 +64,21 @@ export async function loadStorage(): Promise<LoadedStorage> {
     preferences: readPreferences(stored[PREFERENCES_KEY]),
     capabilities,
     pageTheme: readStoredPageTheme(stored[PAGE_THEME_KEY]),
-    languageSettings: readLanguageSettings(stored[LANGUAGE_SETTINGS_KEY])
+    languageSettings: readLanguageSettings(stored[LANGUAGE_SETTINGS_KEY]),
+    blockPromotionalPopups: readPromotionalPopups(stored[PROMOTIONAL_POPUPS_KEY])
   };
+}
+
+function readPromotionalPopups(value: unknown): boolean {
+  return typeof value === "object" && value !== null && "enabled" in value && value.enabled === true;
+}
+
+export function saveBlockPromotionalPopups(enabled: boolean): Promise<void> {
+  const operation = promotionalPopupsWriteQueue.then(() => chrome.storage.local.set({
+    [PROMOTIONAL_POPUPS_KEY]: { enabled, [PREFERENCE_ORIGIN_KEY]: preferenceWriterId }
+  }));
+  promotionalPopupsWriteQueue = operation.catch(() => undefined);
+  return operation;
 }
 
 export function savePageTheme(theme: PageTheme, isCurrent: () => boolean): Promise<void> {
@@ -136,6 +155,11 @@ function hasPartialCompleteness(value: unknown): boolean {
     (value as Record<string, unknown>).completeness === "partial";
 }
 
+function isWriteFromThisPage(value: unknown): boolean {
+  return typeof value === "object" && value !== null && PREFERENCE_ORIGIN_KEY in value &&
+    value[PREFERENCE_ORIGIN_KEY] === preferenceWriterId;
+}
+
 export function subscribeToStorageChanges(
   listener: (changes: StorageChanges) => void
 ): () => void {
@@ -148,25 +172,21 @@ export function subscribeToStorageChanges(
     const capabilityChange = changes[CAPABILITIES_KEY];
     const themeChange = changes[PAGE_THEME_KEY];
     const languageSettingsChange = changes[LANGUAGE_SETTINGS_KEY];
-    if (!preferenceChange && !capabilityChange && !themeChange && !languageSettingsChange) return;
+    const promotionalPopupsChange = changes[PROMOTIONAL_POPUPS_KEY];
 
     const parsedChanges: StorageChanges = {};
-    const preferenceValue = preferenceChange?.newValue;
-    const fromThisPage = preferenceValue !== null && typeof preferenceValue === "object" &&
-      PREFERENCE_ORIGIN_KEY in preferenceValue &&
-      preferenceValue[PREFERENCE_ORIGIN_KEY] === preferenceWriterId;
-    if (preferenceChange && !fromThisPage) parsedChanges.preferences = readPreferences(preferenceValue);
+    if (preferenceChange && !isWriteFromThisPage(preferenceChange.newValue)) {
+      parsedChanges.preferences = readPreferences(preferenceChange.newValue);
+    }
     if (capabilityChange) parsedChanges.capabilities = readCapabilities(capabilityChange.newValue);
     if (themeChange) parsedChanges.pageTheme = readStoredPageTheme(themeChange.newValue);
-    const languageSettingsValue = languageSettingsChange?.newValue;
-    const languageSettingsFromThisPage = languageSettingsValue !== null && typeof languageSettingsValue === "object" &&
-      PREFERENCE_ORIGIN_KEY in languageSettingsValue &&
-      languageSettingsValue[PREFERENCE_ORIGIN_KEY] === preferenceWriterId;
-    if (languageSettingsChange && !languageSettingsFromThisPage) {
-      parsedChanges.languageSettings = readLanguageSettings(languageSettingsValue);
+    if (languageSettingsChange && !isWriteFromThisPage(languageSettingsChange.newValue)) {
+      parsedChanges.languageSettings = readLanguageSettings(languageSettingsChange.newValue);
     }
-    if (!parsedChanges.preferences && !parsedChanges.capabilities && !parsedChanges.pageTheme && !parsedChanges.languageSettings) return;
-    listener(parsedChanges);
+    if (promotionalPopupsChange && !isWriteFromThisPage(promotionalPopupsChange.newValue)) {
+      parsedChanges.blockPromotionalPopups = readPromotionalPopups(promotionalPopupsChange.newValue);
+    }
+    if (Object.keys(parsedChanges).length > 0) listener(parsedChanges);
   };
 
   chrome.storage.onChanged.addListener(onChanged);

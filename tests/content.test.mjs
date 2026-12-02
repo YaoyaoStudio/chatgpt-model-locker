@@ -365,6 +365,81 @@ test("controller waits for animated controls, preserves model-only feedback, and
 
 const highPreference = { schemaVersion: 1, modelId: "label:GPT-6", effortByModel: { "label:GPT-6": "label:High" }, autoApply: true };
 
+test("only the supported retirement notice is dismissed when the setting is on", async (t) => {
+  for (const path of ["/", "/c/retirement-notice"]) {
+    await t.test(path, async () => {
+      const f = fixture(true, 0, { ...highPreference, autoApply: false }, path, { timelineHistory: true });
+      try {
+        const main = f.document.querySelector("main");
+        const form = f.document.createElement("form");
+        form.append(main.querySelector('[role="textbox"]'), f.trigger);
+        (main.querySelector("[data-app-action-timeline-scroll]") ?? main).append(form);
+        let dismissed = 0;
+        let tried = 0;
+        const addNotice = (parent = form, label = "关闭模型停用通知", disabled = false) => {
+          const notice = f.document.createElement("div");
+          notice.setAttribute("role", "status");
+          notice.innerHTML = `<div><aside><div><button type="button">试用</button><button type="button" aria-label="${label}">×</button></div></aside></div>`;
+          const [trial, close] = notice.querySelectorAll("button");
+          close.disabled = disabled;
+          trial.addEventListener("click", () => { tried += 1; });
+          close.addEventListener("click", () => { dismissed += 1; notice.remove(); });
+          parent.append(notice);
+          return { notice, close };
+        };
+
+        Object.defineProperty(f.window.navigator, "languages", { configurable: true, value: ["zh-CN"] });
+        f.shadow.querySelector("[data-role=bubble]").click();
+        f.shadow.querySelector("[data-role=settings-entry]").click();
+        const getSwitch = () => f.shadow.querySelector('[data-preference="block-promotional-popups"]');
+        await until(() => getSwitch() !== null);
+        const toggle = getSwitch();
+        assert.equal(toggle.checked, false);
+        assert.equal(toggle.parentElement.textContent, MESSAGES["zh-CN"].blockPromotionalPopups);
+        const first = addNotice();
+        const generic = addNotice(form, "关闭");
+        const outsideComposer = addNotice(main);
+        const message = f.document.createElement("article");
+        message.dataset.messageAuthorRole = "assistant";
+        main.append(message);
+        const insideMessage = addNotice(message);
+        await pause(100);
+        assert.equal(first.notice.isConnected, true);
+
+        toggle.click();
+        assert.equal(first.notice.isConnected, false);
+        assert.equal(dismissed, 1);
+        await until(() => f.state.promotionalPopups?.enabled === true);
+        assert.equal(f.state.preferences.autoApply, false);
+        const added = addNotice();
+        await until(() => !added.notice.isConnected);
+        const loading = addNotice(form, "关闭模型停用通知", true);
+        await pause(100);
+        assert.equal(loading.notice.isConnected, true);
+        loading.close.disabled = false;
+        await until(() => !loading.notice.isConnected);
+
+        Object.defineProperty(f.window.navigator, "languages", { configurable: true, value: ["ja"] });
+        f.window.dispatchEvent(new f.window.Event("languagechange"));
+        assert.equal(getSwitch().checked, true);
+        assert.equal(getSwitch().parentElement.textContent, MESSAGES.ja.blockPromotionalPopups);
+        getSwitch().click();
+        const afterDisable = addNotice();
+        await until(() => f.state.promotionalPopups?.enabled === false);
+        assert.equal(afterDisable.notice.isConnected, true);
+        await f.window.chrome.storage.local.set({ promotionalPopups: { enabled: true } });
+        await until(() => getSwitch().checked && !afterDisable.notice.isConnected);
+        assert.equal(dismissed, 4);
+        assert.equal(generic.notice.isConnected, true);
+        assert.equal(outsideComposer.notice.isConnected, true);
+        assert.equal(insideMessage.notice.isConnected, true);
+        assert.equal(tried, 0);
+        assert.equal(f.clicks, 0);
+      } finally { f.close(); }
+    });
+  }
+});
+
 test("applies legacy model preferences after the target is clickable and leaves other models' effort unchanged on failure", async (t) => {
   const canonical = "label:GPT-5.6 Sol";
   const legacy = canonical + " 将于 12月23日 下线";
@@ -642,7 +717,7 @@ test("history opt-in applies once and preserves that state across temporary cont
     assert.equal(f.clicks, clicks);
     f.shadow.querySelector('[data-role="bubble"]').click();
     assert.deepEqual([...f.shadow.querySelectorAll('[role="switch"]')].map((el) => el.dataset.preference),
-      ["auto-apply", "apply-with-native-menu-open", "apply-in-history", "follow-browser-language"]);
+      ["auto-apply", "apply-with-native-menu-open", "apply-in-history", "follow-browser-language", "block-promotional-popups"]);
     assert.equal(f.shadow.querySelector('[data-preference="apply-in-history"]').checked, true);
   } finally { f.close(); }
 });
